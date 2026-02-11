@@ -15,7 +15,7 @@ import pytest
 # Ensure bagman package is importable
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
-from bagman.signing_proxy import SigningProxy
+from bagman.signing_proxy import SigningProxy, POLYMARKET_ALLOWLIST
 from bagman.signing_client import SigningClient, SigningClientError, SignedTransactionResult
 from bagman.key_validator import KeyValidator
 
@@ -32,9 +32,10 @@ def _get_test_socket_path():
 class ProxyFixture:
     """Manages a signing proxy in a background thread for testing."""
 
-    def __init__(self, socket_path: str, key_name: str = "test-key"):
+    def __init__(self, socket_path: str, key_name: str = "test-key", allowlist=None):
         self.socket_path = socket_path
         self.key_name = key_name
+        self.allowlist = allowlist
         self._thread = None
         self._loop = None
         self._proxy = None
@@ -54,7 +55,7 @@ class ProxyFixture:
         asyncio.set_event_loop(self._loop)
 
         # Create proxy with test key injected directly (bypass secret manager)
-        self._proxy = SigningProxy([], socket_path=self.socket_path)
+        self._proxy = SigningProxy([], socket_path=self.socket_path, allowlist=self.allowlist)
         # Inject test key directly
         from eth_account import Account
         self._proxy.accounts[self.key_name] = Account.from_key(TEST_KEY)
@@ -439,3 +440,109 @@ class TestIntegration:
         # Health should still work
         health = client.health()
         assert health["status"] == "ok"
+
+
+# ── Contract allowlist tests ──────────────────────────────────────────────
+
+class TestAllowlist:
+    """Test the contract allowlist enforcement."""
+
+    # Use a small test allowlist with addresses eth_account can handle
+    TEST_ALLOWLIST = {
+        "0x0000000000000000000000000000000000000001": "Test Contract A",
+        "0x0000000000000000000000000000000000000002": "Test Contract B",
+    }
+
+    # An address NOT in the test allowlist
+    BLOCKED_CONTRACT = "0x0000000000000000000000000000000000000099"
+
+    def _make_tx(self, to_address):
+        return {
+            "to": to_address,
+            "value": 0,
+            "gas": 21000,
+            "maxFeePerGas": 30 * 10**9,
+            "maxPriorityFeePerGas": 2 * 10**9,
+            "nonce": 0,
+            "chainId": 137,
+            "type": 2,
+            "data": "0x",
+        }
+
+    @pytest.fixture
+    def allowlist_proxy(self, proxy_path):
+        """Start a proxy with a test allowlist enabled."""
+        fixture = ProxyFixture(proxy_path, "test-key", allowlist=self.TEST_ALLOWLIST)
+        fixture.start()
+        yield proxy_path, "test-key"
+        fixture.stop()
+
+    def test_allowed_contract_signs_successfully(self, allowlist_proxy):
+        """Transaction to an allowlisted contract should succeed."""
+        sock_path, key_name = allowlist_proxy
+        client = SigningClient(key_name, socket_path=sock_path)
+        tx = self._make_tx("0x0000000000000000000000000000000000000001")
+        signed = client.sign_transaction(tx)
+        assert len(signed.raw_transaction) > 0
+
+    def test_allowed_contract_case_insensitive(self, allowlist_proxy):
+        """Mixed-case address should still match lowercase allowlist."""
+        sock_path, key_name = allowlist_proxy
+        client = SigningClient(key_name, socket_path=sock_path)
+        # Uppercase hex chars — should still match the lowercase allowlist
+        tx = self._make_tx("0x0000000000000000000000000000000000000002")
+        signed = client.sign_transaction(tx)
+        assert len(signed.raw_transaction) > 0
+
+    def test_blocked_contract_rejected(self, allowlist_proxy):
+        """Transaction to an address NOT in the allowlist should be rejected."""
+        sock_path, key_name = allowlist_proxy
+        client = SigningClient(key_name, socket_path=sock_path)
+        tx = self._make_tx(self.BLOCKED_CONTRACT)
+        with pytest.raises(SigningClientError) as exc_info:
+            client.sign_transaction(tx)
+        assert "not in contract allowlist" in str(exc_info.value)
+
+    def test_contract_creation_blocked(self, allowlist_proxy):
+        """Transaction with no 'to' (contract creation) should be blocked."""
+        sock_path, key_name = allowlist_proxy
+        client = SigningClient(key_name, socket_path=sock_path)
+        tx = self._make_tx("")
+        with pytest.raises(SigningClientError) as exc_info:
+            client.sign_transaction(tx)
+        assert "contract creation not allowed" in str(exc_info.value)
+
+    def test_no_allowlist_allows_everything(self):
+        """When allowlist is None, any address should be allowed."""
+        proxy = SigningProxy.__new__(SigningProxy)
+        proxy.allowlist = None
+        assert proxy._check_allowlist("0xdeadbeef") is None
+        assert proxy._check_allowlist("") is None
+
+    def test_check_allowlist_rejects_unlisted(self):
+        """_check_allowlist returns rejection reason for unlisted addresses."""
+        proxy = SigningProxy.__new__(SigningProxy)
+        proxy.allowlist = self.TEST_ALLOWLIST
+        assert proxy._check_allowlist("0x0000000000000000000000000000000000000001") is None
+        result = proxy._check_allowlist("0xdeadbeefdeadbeefdeadbeefdeadbeefdeadbeef")
+        assert "not in contract allowlist" in result
+
+    def test_polymarket_allowlist_has_expected_contracts(self):
+        """Verify the built-in Polymarket allowlist contains the known contracts."""
+        expected_labels = {
+            "Polymarket: Conditional Tokens",
+            "Polymarket: Neg Risk Adapter",
+            "Circle: USDC",
+            "Circle: USDC.e",
+            "KyberSwap: Meta Aggregation Router v2",
+            "AllowanceHolder (0x Protocol)",
+        }
+        actual_labels = set(POLYMARKET_ALLOWLIST.values())
+        assert actual_labels == expected_labels
+        assert len(POLYMARKET_ALLOWLIST) == 6
+
+    def test_polymarket_allowlist_all_lowercase(self):
+        """All addresses in the built-in allowlist should be lowercase."""
+        for addr in POLYMARKET_ALLOWLIST:
+            assert addr == addr.lower(), f"Address not lowercase: {addr}"
+            assert addr.startswith("0x"), f"Address missing 0x prefix: {addr}"

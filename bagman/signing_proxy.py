@@ -35,13 +35,33 @@ logger = logging.getLogger("bagman.signing_proxy")
 DEFAULT_SOCKET_PATH = "/var/run/bagman/signing.sock"
 MAX_REQUEST_SIZE = 1024 * 64  # 64 KB max request
 
+# ── Contract allowlists ──────────────────────────────────────────────────
+# All addresses stored lowercase for case-insensitive comparison.
+
+# Polymarket on Polygon (chain 137)
+# Source: Polymarket trading contracts on Polygon (chain 137)
+POLYMARKET_ALLOWLIST: Dict[str, str] = {
+    "0x4d97dcd97ec945f40cf65f87097ace5ea0476045": "Polymarket: Conditional Tokens",
+    "0xd91e80cf2e7be2e162c6513ced06f1dd0da35296": "Polymarket: Neg Risk Adapter",
+    "0x3c499c542cef5e3811e1192ce70d8cc03d5c3359": "Circle: USDC",
+    "0x2791bca1f2de4661ed88a30c99a7a9449aa84174": "Circle: USDC.e",
+    "0x6131b5fae19ea4f9d964eac0408e4408b66337b5": "KyberSwap: Meta Aggregation Router v2",
+    "0x0000000000001ff3684f28c67538d4d072c22734": "AllowanceHolder (0x Protocol)",
+}
+
+BUILTIN_ALLOWLISTS: Dict[str, Dict[str, str]] = {
+    "polymarket": POLYMARKET_ALLOWLIST,
+}
+
 
 class SigningProxy:
     """Asyncio Unix socket server that holds keys and signs on behalf of clients."""
 
-    def __init__(self, key_names: list, socket_path: Optional[str] = None):
+    def __init__(self, key_names: list, socket_path: Optional[str] = None,
+                 allowlist: Optional[Dict[str, str]] = None):
         self.socket_path = socket_path or os.environ.get("BAGMAN_SOCKET_PATH", DEFAULT_SOCKET_PATH)
         self.accounts: Dict[str, LocalAccount] = {}
+        self.allowlist: Optional[Dict[str, str]] = allowlist  # None = no restriction
         self.start_time = time.time()
         self._server: Optional[asyncio.AbstractServer] = None
         self._load_keys(key_names)
@@ -103,6 +123,23 @@ class SigningProxy:
             except Exception:
                 pass
 
+    def _check_allowlist(self, to_address: str) -> Optional[str]:
+        """Check if a destination address is in the allowlist.
+
+        Returns None if allowed, or a rejection reason string if blocked.
+        """
+        if self.allowlist is None:
+            return None  # No allowlist = allow everything
+
+        if not to_address:
+            return "Transaction has no 'to' address (contract creation not allowed)"
+
+        normalized = to_address.lower()
+        if normalized in self.allowlist:
+            return None  # Allowed
+
+        return f"Destination {to_address} not in contract allowlist"
+
     async def _handle_sign_transaction(self, writer, req_id, params: dict) -> None:
         """Sign an Ethereum transaction."""
         key_name = params.get("key_name", "")
@@ -114,6 +151,14 @@ class SigningProxy:
 
         if not tx or not isinstance(tx, dict):
             await self._write_error(writer, req_id, -2, "Missing or invalid 'tx' parameter")
+            return
+
+        # Enforce contract allowlist
+        to_address = tx.get("to", "")
+        rejection = self._check_allowlist(to_address)
+        if rejection:
+            logger.warning("BLOCKED sign_transaction: key=%s %s", key_name, rejection)
+            await self._write_error(writer, req_id, -5, rejection)
             return
 
         account = self.accounts[key_name]
@@ -248,11 +293,21 @@ class SigningProxy:
         # Set socket permissions to owner-only
         os.chmod(self.socket_path, stat.S_IRUSR | stat.S_IWUSR)  # 0o600
 
-        logger.info(
-            "Signing proxy listening on %s (keys: %s)",
-            self.socket_path,
-            ", ".join(self.accounts.keys()),
-        )
+        if self.allowlist is not None:
+            logger.info(
+                "Signing proxy listening on %s (keys: %s, allowlist: %d contracts)",
+                self.socket_path,
+                ", ".join(self.accounts.keys()),
+                len(self.allowlist),
+            )
+            for addr, label in sorted(self.allowlist.items()):
+                logger.info("  allowlist: %s (%s)", addr, label)
+        else:
+            logger.info(
+                "Signing proxy listening on %s (keys: %s, allowlist: disabled)",
+                self.socket_path,
+                ", ".join(self.accounts.keys()),
+            )
 
     async def stop(self) -> None:
         """Stop the server and clean up."""
@@ -280,11 +335,35 @@ class SigningProxy:
         await self.stop()
 
 
+def _load_allowlist(spec: Optional[str]) -> Optional[Dict[str, str]]:
+    """Load an allowlist from a builtin name or JSON file path. Returns None to disable."""
+    if spec is None or spec == "none":
+        return None
+
+    if spec in BUILTIN_ALLOWLISTS:
+        return BUILTIN_ALLOWLISTS[spec]
+
+    # Treat as path to JSON file: {"0xaddr": "label", ...}
+    try:
+        with open(spec, "r") as f:
+            data = json.load(f)
+        # Normalize all keys to lowercase
+        return {k.lower(): v for k, v in data.items()}
+    except (IOError, json.JSONDecodeError) as e:
+        logger.error("Failed to load allowlist from %s: %s", spec, e)
+        sys.exit(1)
+
+
 def main():
     parser = argparse.ArgumentParser(description="Bagman Signing Proxy Daemon")
     parser.add_argument(
         "--keys", required=True,
         help="Comma-separated key names to load from bagman secret manager",
+    )
+    parser.add_argument(
+        "--allowlist", default="polymarket",
+        help="Contract allowlist: 'polymarket' (built-in), 'none' (disabled), "
+             "or path to JSON file (default: polymarket)",
     )
     parser.add_argument(
         "--socket", default=None,
@@ -306,7 +385,9 @@ def main():
         logger.error("No key names provided")
         sys.exit(1)
 
-    proxy = SigningProxy(key_names, socket_path=args.socket)
+    allowlist = _load_allowlist(args.allowlist)
+
+    proxy = SigningProxy(key_names, socket_path=args.socket, allowlist=allowlist)
 
     if not proxy.accounts:
         logger.error("No keys loaded — cannot start")
