@@ -5,6 +5,16 @@ from bagman.sanitizer import OutputSanitizer
 from bagman.validator import InputValidator, ThreatLevel, ValidationResult
 from bagman.key_validator import KeyValidator
 
+# Signing modules require eth_account — import lazily to avoid breaking
+# environments where eth_account is not installed.
+try:
+    from bagman.signing_client import SigningClient, SigningClientError
+    from bagman.signing_proxy import SigningProxy
+except ImportError:
+    SigningClient = None
+    SigningClientError = None
+    SigningProxy = None
+
 __all__ = [
     "get_secret",
     "set_secret",
@@ -15,4 +25,7 @@ __all__ = [
     "ThreatLevel",
     "ValidationResult",
     "KeyValidator",
+    "SigningClient",
+    "SigningClientError",
+    "SigningProxy",
 ]
