@@ -36,6 +36,8 @@ class EnvBackend(SecretBackend):
         "brave-api-key": "BRAVE_API_KEY",
         "simmer-api-key": "SIMMER_API_KEY",
         "vercel-token": "VERCEL_TOKEN",
+        "kalshi-api-key": "KALSHI_API_KEY_ID",
+        "kalshi-private-key": "KALSHI_PRIVATE_KEY",
     }
 
     @classmethod
