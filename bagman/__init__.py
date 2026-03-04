@@ -4,6 +4,10 @@ from bagman.secret_manager import get_secret, set_secret, delete_secret, list_se
 from bagman.sanitizer import OutputSanitizer
 from bagman.validator import InputValidator, ThreatLevel, ValidationResult
 from bagman.key_validator import KeyValidator
+from bagman.web_sanitizer import (
+    WebContentSanitizer, SanitizationResult, SanitizationPolicy,
+    Finding, FindingCategory, FindingAction,
+)
 
 # Signing modules require eth_account — import lazily to avoid breaking
 # environments where eth_account is not installed.
@@ -25,6 +29,12 @@ __all__ = [
     "ThreatLevel",
     "ValidationResult",
     "KeyValidator",
+    "WebContentSanitizer",
+    "SanitizationResult",
+    "SanitizationPolicy",
+    "Finding",
+    "FindingCategory",
+    "FindingAction",
     "SigningClient",
     "SigningClientError",
     "SigningProxy",
