@@ -1,0 +1,43 @@
+{
+  "0x4d97dcd97ec945f40cf65f87097ace5ea0476045": "Polymarket: Conditional Tokens (Polygon)",
+  "0xd91e80cf2e7be2e162c6513ced06f1dd0da35296": "Polymarket: Neg Risk Adapter (Polygon)",
+  "0x6131b5fae19ea4f9d964eac0408e4408b66337b5": "KyberSwap: Meta Aggregation Router v2 (Polygon)",
+  "0x0000000000001ff3684f28c67538d4d072c22734": "AllowanceHolder — 0x Protocol (Polygon)",
+
+  "0x794a61358d6845594f94dc1db02a252b5b4814ad": "Aave V3 Pool (Arbitrum, Optimism)",
+  "0xa238dd80c259a72e81d7e4664a9801593f98d1c5": "Aave V3 Pool (Base)",
+  "0xf4b1486dd74d07706052a33d31d7c0aafd0659e1": "Radiant Pool (Arbitrum)",
+  "0xfbb21d0380bee3312b33c4353c8936a0f13ef26c": "Moonwell Comptroller (Base)",
+
+  "0xe592427a0aece92de3edee1f18e0157c05861564": "Uniswap V3 Router (Arbitrum, Optimism)",
+  "0x2626664c2603336e57b271c5c0b26f421741e481": "Uniswap V3 Router (Base)",
+  "0x1b02da8cb0d097eb8d57a175b88c7d8b47997506": "SushiSwap Router (Arbitrum)",
+  "0xc873fecbd354f5a56e00e710b90ef4201db2448d": "Camelot Router (Arbitrum)",
+  "0xcf77a3ba9a5ca399b7c97c74d54e5b1beb874e43": "Aerodrome Router (Base)",
+  "0xa062ae8a9c5e11aaa026fc2670b0d65ccc8b2858": "Velodrome Router (Optimism)",
+
+  "0x1bd1aadc9e230626c44a139d7e70d842749351eb": "UniswapX Reactor (Arbitrum)",
+  "0x6000da47483062a0d734ba3dc7576ce6a0b645c4": "UniswapX Exclusive Dutch Order Reactor (Arbitrum, Base)",
+
+  "0xba12222222228d8ba445958a75a0704d566bf2c8": "Balancer Vault (Arbitrum, Optimism)",
+
+  "0x3c499c542cef5e3811e1192ce70d8cc03d5c3359": "USDC (Polygon)",
+  "0x2791bca1f2de4661ed88a30c99a7a9449aa84174": "USDC.e (Polygon)",
+  "0x82af49447d8a07e3bd95bd0d56f35241523fbab1": "WETH (Arbitrum)",
+  "0x4200000000000000000000000000000000000006": "WETH (Base, Optimism)",
+  "0xaf88d065e77c8cc2239327c5edb3a432268e5831": "USDC (Arbitrum)",
+  "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913": "USDC (Base)",
+  "0x0b2c639c533813f4aa9d7837caf62653d097ff85": "USDC (Optimism)",
+  "0xff970a61a04b1ca14834a43f5de4533ebddb5cc8": "USDC.e (Arbitrum)",
+  "0x7f5c764cbc14f9669b88837ca1490cca17c31607": "USDC.e (Optimism)",
+  "0xfd086bc7cd5c481dcc9c85ebe478a1c0b69fcbb9": "USDT (Arbitrum)",
+  "0x94b008aa00579c1307b0ef2c499ad98a8ce58e58": "USDT (Optimism)",
+  "0x2f2a2543b76a4166549f7aab2e75bef0aefc5b0f": "WBTC (Arbitrum)",
+  "0x68f180fcce6836688e9084f035309e29bf0a2095": "WBTC (Optimism)",
+  "0x912ce59144191c1204e64559fe8253a0e49e6548": "ARB (Arbitrum)",
+  "0x4200000000000000000000000000000000000042": "OP (Optimism)",
+  "0xda10009cbd5d07dd0cecc66161fc93d7c9000da1": "DAI (Arbitrum, Optimism)",
+  "0x50c5725949a6f0c72e6c4a641f24049a917db0cb": "DAI (Base)",
+  "0xd9aaec86b65d86f6a7b5b1b0c42ffa531710b6ca": "USDbC (Base)",
+  "0x2ae3f1ec7f1f5012cfeab0185bfc7aa3cf0dec22": "cbETH (Base)"
+}
