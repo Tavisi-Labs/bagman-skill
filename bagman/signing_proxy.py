@@ -24,6 +24,7 @@ from typing import Dict, Optional
 
 from eth_account import Account
 from eth_account.signers.local import LocalAccount
+from eth_utils import to_checksum_address
 
 # Ensure bagman package is importable
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
@@ -165,6 +166,14 @@ class SigningProxy:
 
         # Convert string values to int where needed (JSON doesn't have bigint)
         tx_prepared = self._prepare_tx(tx)
+
+        # eth_account expects checksummed 'to' when provided
+        if tx_prepared.get("to"):
+            try:
+                tx_prepared["to"] = to_checksum_address(tx_prepared["to"])
+            except Exception:
+                await self._write_error(writer, req_id, -2, "Invalid 'to' address")
+                return
 
         try:
             signed = account.sign_transaction(tx_prepared)

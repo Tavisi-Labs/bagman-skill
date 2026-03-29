@@ -7,6 +7,7 @@ Requires: brew install 1password-cli && eval $(op signin)
 import subprocess
 import shutil
 import json
+import os
 from typing import Optional, List
 from datetime import datetime
 
@@ -19,6 +20,14 @@ class OnePasswordBackend(SecretBackend):
 
     Secrets are stored in a vault (default: "Agent-Credentials").
     Supports rich metadata like expiration, spending caps, etc.
+
+    Notes:
+    - In service-account setups it's common to keep a single item (e.g. "Polymarket Key")
+      rather than one item per secret name. In that case, set:
+        - BAGMAN_VAULT=Agent-Credentials
+        - BAGMAN_ITEM_POLYCLAW_PRIVATE_KEY="Polymarket Key"
+        - BAGMAN_ITEM_BOT_PRIVATE_KEY="Polymarket Key"
+      and bagman will read the item's password field.
     """
 
     name = "1password"
@@ -41,18 +50,33 @@ class OnePasswordBackend(SecretBackend):
         except subprocess.CalledProcessError:
             return False
 
+    def _resolve_item_name(self, key: str) -> str:
+        """Resolve the 1Password item name for a given bagman key.
+
+        Default behavior: item title == key.
+        Service-account friendly behavior: allow env override mapping.
+
+        Example:
+          BAGMAN_ITEM_POLYCLAW_PRIVATE_KEY="Polymarket Key"
+        """
+        env_key = "BAGMAN_ITEM_" + key.upper().replace("-", "_").replace(" ", "_")
+        return os.environ.get(env_key) or key
+
     def get(self, key: str) -> str:
         """Retrieve secret from 1Password."""
+        item = self._resolve_item_name(key)
         try:
             result = subprocess.run(
-                ["op", "read", f"op://{self.vault}/{key}/password"],
+                ["op", "read", f"op://{self.vault}/{item}/password"],
                 capture_output=True,
                 text=True,
                 check=True
             )
             return result.stdout.strip()
         except subprocess.CalledProcessError:
-            raise SecretNotFoundError(f"Secret '{key}' not found in 1Password vault '{self.vault}'")
+            raise SecretNotFoundError(
+                f"Secret '{key}' not found in 1Password vault '{self.vault}' (item '{item}')"
+            )
 
     def get_session_credential(self, key: str) -> SessionCredential:
         """Retrieve credential with full 1Password metadata."""
